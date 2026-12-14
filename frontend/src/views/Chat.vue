@@ -1,0 +1,238 @@
+<script setup>
+import { ref, onMounted, nextTick } from 'vue'
+import { useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { streamChat } from '../api'
+import { useUserStore, useChatStore } from '../stores'
+import { renderMarkdown } from '../utils/markdown'
+
+const router = useRouter()
+const user = useUserStore()
+const chat = useChatStore()
+const input = ref('')
+const scrollBox = ref(null)
+
+// 角色列表，value 要和后端 A 约定的标识符一致
+const roles = [
+  { value: 'math_tutor', label: '数学导师' },
+  { value: 'english_tutor', label: '英语外教' },
+  { value: 'psychology_tutor', label: '心理辅导老师' }
+]
+
+// 滚动到底部（新消息或文字变长时）
+function scrollToBottom() {
+  nextTick(() => {
+    if (scrollBox.value) scrollBox.value.scrollTop = scrollBox.value.scrollHeight
+  })
+}
+
+// 发送消息
+async function send() {
+  const text = input.value.trim()
+  // 需求 3.2.1：空消息拦截，提示语固定为"请输入有效问题"
+  if (!text) return ElMessage.warning('请输入有效问题')
+  if (text.length > 2000) return ElMessage.warning('问题不能超过 2000 字符')
+  if (chat.loading) return
+
+  // 先把用户的问题气泡加进去，再加一个空的 AI 气泡（等流式文字填充）
+  chat.messages.push({ role: 'user', content: text })
+  chat.messages.push({ role: 'assistant', content: '' })
+  input.value = ''
+  chat.loading = true
+  scrollToBottom()
+
+  chat.controller = new AbortController()
+  try {
+    await streamChat({
+      token: user.token,
+      message: text,
+      role: chat.role,
+      sessionId: chat.currentSessionId,
+      signal: chat.controller.signal,
+      // 后端每吐一段文字，就追加到最后一个 AI 气泡里 → 打字机效果
+      onChunk: (chunk) => {
+        chat.messages[chat.messages.length - 1].content += chunk
+        scrollToBottom()
+      }
+    })
+  } catch (e) {
+    const last = chat.messages[chat.messages.length - 1]
+    if (last && !last.content) {
+      last.content = '网络开小差，请稍后重试'
+    } else {
+      ElMessage.error('网络开小差，请稍后重试')
+    }
+  } finally {
+    chat.loading = false
+    chat.controller = null
+  }
+}
+
+// 停止生成：掐断正在进行的请求
+function stop() {
+  if (chat.controller) chat.controller.abort()
+}
+
+// 打开某个历史会话
+async function openSession(id) {
+  await chat.openSession(user.token, id)
+  scrollToBottom()
+}
+
+// 退出登录
+function logout() {
+  user.logout()
+  router.push('/login')
+}
+
+// 页面加载时：未登录跳登录页，已登录加载历史会话列表
+onMounted(async () => {
+  if (!user.token) return router.push('/login')
+  try {
+    await chat.loadSessions(user.token)
+  } catch (e) {
+    ElMessage.error(e.message)
+  }
+})
+</script>
+
+<template>
+  <el-container class="layout">
+    <!-- 左侧：历史会话栏 -->
+    <el-aside width="240px" class="aside">
+      <el-button class="new-chat" @click="chat.newSession()">＋ 新对话</el-button>
+      <div class="aside-title">历史记录</div>
+      <el-menu class="session-menu">
+        <el-menu-item
+          v-for="s in chat.sessions"
+          :key="s.id"
+          :index="String(s.id)"
+          @click="openSession(s.id)"
+        >
+          {{ s.title || ('会话 ' + s.id) }}
+        </el-menu-item>
+      </el-menu>
+      <div class="user-bar">
+        <span>{{ user.username }}</span>
+        <el-button text size="small" @click="logout">退出</el-button>
+      </div>
+    </el-aside>
+
+    <!-- 右侧：主聊天区 -->
+    <el-main class="main">
+      <!-- 顶部：角色切换下拉框 -->
+      <div class="header">
+        <span>辅导角色：</span>
+        <el-select v-model="chat.role" style="width: 170px">
+          <el-option
+            v-for="r in roles"
+            :key="r.value"
+            :label="r.label"
+            :value="r.value"
+          />
+        </el-select>
+      </div>
+
+      <!-- 中间：消息气泡列表 -->
+      <div ref="scrollBox" class="message-list">
+        <div
+          v-for="(m, i) in chat.messages"
+          :key="i"
+          class="message-row"
+          :style="{ justifyContent: m.role === 'user' ? 'flex-end' : 'flex-start' }"
+        >
+          <div v-if="m.role === 'user'" class="bubble bubble-user">{{ m.content }}</div>
+          <div v-else class="bubble bubble-ai" v-html="renderMarkdown(m.content || (chat.loading ? '思考中…' : ''))" />
+        </div>
+        <div v-if="!chat.messages.length" class="empty-tip">
+          选择一个辅导角色，输入你的问题开始对话吧
+        </div>
+      </div>
+
+      <!-- 底部：输入框 + 发送按钮 -->
+      <div class="input-bar">
+        <el-input
+          v-model="input"
+          type="textarea"
+          :rows="2"
+          maxlength="2000"
+          show-word-limit
+          placeholder="请输入你的问题，Enter 发送，Shift+Enter 换行"
+          :disabled="false"
+          @keydown.enter.exact.prevent="send"
+        />
+        <div class="buttons">
+          <el-button type="primary" :loading="chat.loading" @click="send">发送</el-button>
+          <el-button v-if="chat.loading" @click="stop">停止</el-button>
+        </div>
+      </div>
+    </el-main>
+  </el-container>
+</template>
+
+<style scoped>
+.layout { height: 100vh; padding: 0; }
+.aside {
+  border-right: 1px solid #e4e7ed;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  background: #fafafa;
+}
+.new-chat { width: 100%; margin-bottom: 12px; }
+.aside-title { font-size: 12px; color: #909399; padding: 0 4px 6px; }
+.session-menu { flex: 1; overflow: auto; background: transparent; border-right: none; }
+.user-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  color: #606266;
+  border-top: 1px solid #e4e7ed;
+  padding-top: 10px;
+}
+.main { padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+.header {
+  padding: 12px 20px;
+  border-bottom: 1px solid #e4e7ed;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #fff;
+}
+.message-list { flex: 1; overflow: auto; padding: 20px; background: #f5f7fa; }
+.message-row { margin-bottom: 16px; display: flex; }
+.bubble {
+  max-width: 70%;
+  padding: 10px 14px;
+  border-radius: 12px;
+  line-height: 1.6;
+  word-break: break-word;
+}
+.bubble-user { background: #409eff; color: #fff; }
+.bubble-ai { background: #fff; color: #303133; border: 1px solid #e4e7ed; }
+.empty-tip {
+  text-align: center;
+  color: #c0c4cc;
+  margin-top: 30vh;
+  font-size: 15px;
+}
+.input-bar {
+  padding: 12px 20px;
+  border-top: 1px solid #e4e7ed;
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+  background: #fff;
+}
+.input-bar :deep(.el-textarea) { flex: 1; }
+.buttons { display: flex; flex-direction: column; gap: 6px; }
+.bubble-ai :deep(pre) {
+  background: #1d1e1f;
+  color: #d4d4d4;
+  padding: 10px 12px;
+  border-radius: 6px;
+  overflow: auto;
+}
+.bubble-ai :deep(code) { font-family: Consolas, Monaco, monospace; }
+</style>
