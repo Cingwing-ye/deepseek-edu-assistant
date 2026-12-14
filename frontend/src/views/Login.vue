@@ -22,7 +22,7 @@ async function submit() {
       return
     }
     const data = await login(form.value.username, form.value.password)
-    user.setLogin(data.token, data.username)
+    user.setLogin(data.token, form.value.username.trim())
     router.push('/chat')
   } catch (e) {
     ElMessage.error(e.message || '登录失败，请检查账号密码')

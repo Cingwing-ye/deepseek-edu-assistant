@@ -17,3 +17,14 @@ class ChatResponse(BaseModel):
 class HealthResponse(BaseModel):
     status: str
     service: str
+
+
+class LoginRequest(BaseModel):
+    username: str = Field(..., min_length=1, max_length=64, description="用户名")
+    password: str = Field(..., min_length=1, max_length=128, description="密码")
+
+
+class LoginResponse(BaseModel):
+    token: str = Field(..., description="JWT 格式的访问令牌")
+    access_token: str = Field(..., description="与 token 相同，兼容常见的客户端字段名")
+    token_type: str = Field(default="bearer", description="令牌类型")

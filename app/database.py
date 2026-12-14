@@ -1,6 +1,6 @@
 from collections.abc import Generator
 
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from .config import get_settings
@@ -47,3 +47,13 @@ def init_db() -> None:
     from . import models  # noqa: F401  确保模型已注册到 Base.metadata
 
     Base.metadata.create_all(bind=engine)
+
+    # 已有数据库通过 create_all 不会补列，这里做一次轻量兼容升级
+    inspector = inspect(engine)
+    if "users" in inspector.get_table_names():
+        columns = {column["name"] for column in inspector.get_columns("users")}
+        if "password_hash" not in columns:
+            with engine.begin() as connection:
+                connection.execute(
+                    text("ALTER TABLE users ADD COLUMN password_hash VARCHAR(255)")
+                )

@@ -113,7 +113,7 @@ onMounted(async () => {
         </el-menu-item>
       </el-menu>
       <div class="user-bar">
-        <span>{{ user.username }}</span>
+        <span>{{ user.username || '已登录用户' }}</span>
         <el-button text size="small" @click="logout">退出</el-button>
       </div>
     </el-aside>
@@ -200,7 +200,7 @@ onMounted(async () => {
   gap: 10px;
   background: #fff;
 }
-.message-list { flex: 1; overflow: auto; padding: 20px; background: #f5f7fa; }
+.message-list { flex: 1; overflow: auto; padding: 20px; background: #f5f7fa; text-align: left; }
 .message-row { margin-bottom: 16px; display: flex; }
 .bubble {
   max-width: 70%;
@@ -208,6 +208,7 @@ onMounted(async () => {
   border-radius: 12px;
   line-height: 1.6;
   word-break: break-word;
+  text-align: left; /* 覆盖全局 #app 的 text-align: center */
 }
 .bubble-user { background: #409eff; color: #fff; }
 .bubble-ai { background: #fff; color: #303133; border: 1px solid #e4e7ed; }
@@ -227,6 +228,17 @@ onMounted(async () => {
 }
 .input-bar :deep(.el-textarea) { flex: 1; }
 .buttons { display: flex; flex-direction: column; gap: 6px; }
+/* Markdown 正文排版：左对齐、正常列表缩进、合理段落间距 */
+.bubble-ai { line-height: 1.6; }
+.bubble-ai :deep(p) { margin: 0 0 8px; }
+.bubble-ai :deep(p:last-child) { margin-bottom: 0; }
+.bubble-ai :deep(ul),
+.bubble-ai :deep(ol) {
+  margin: 6px 0 8px;
+  padding-left: 1.5em;
+  list-style-position: outside;
+}
+.bubble-ai :deep(li) { margin: 2px 0; line-height: 1.6; }
 .bubble-ai :deep(pre) {
   background: #1d1e1f;
   color: #d4d4d4;

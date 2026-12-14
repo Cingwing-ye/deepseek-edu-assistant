@@ -2,6 +2,7 @@ import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from .api.routes import router as api_router
 from .config import get_settings
@@ -26,6 +27,13 @@ app = FastAPI(
     version="0.1.0",
     description="基于 DeepSeek 大模型的教育问答后端",
     lifespan=lifespan,
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 app.include_router(api_router)

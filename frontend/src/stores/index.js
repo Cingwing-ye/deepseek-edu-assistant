@@ -1,18 +1,28 @@
 import { defineStore } from 'pinia'
 import { getSessions, getMessages } from '../api'
 
+// 兼容旧数据：之前误把 undefined 写进了 localStorage
+function storedUsername() {
+  const value = localStorage.getItem('username')
+  return value && value !== 'undefined' ? value : ''
+}
+
 // 用户状态：登录信息存到 localStorage，刷新页面不丢失
 export const useUserStore = defineStore('user', {
   state: () => ({
     token: localStorage.getItem('token') || '',
-    username: localStorage.getItem('username') || ''
+    username: storedUsername()
   }),
   actions: {
     setLogin(token, username) {
       this.token = token
-      this.username = username
+      this.username = username || ''
       localStorage.setItem('token', token)
-      localStorage.setItem('username', username)
+      if (this.username) {
+        localStorage.setItem('username', this.username)
+      } else {
+        localStorage.removeItem('username')
+      }
     },
     logout() {
       this.token = ''

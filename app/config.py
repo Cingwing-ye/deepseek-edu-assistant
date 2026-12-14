@@ -13,6 +13,7 @@ class Settings(BaseSettings):
 
     app_name: str = "DeepSeek 教育问答助手"
     debug: bool = False
+    secret_key: str = "dev-only-change-me"
 
     deepseek_api_key: str = ""
     deepseek_base_url: str = "https://api.deepseek.com"

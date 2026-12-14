@@ -46,8 +46,8 @@ export async function getMessages(token, sessionId) {
   return res.json()
 }
 
-// 流式发送问题：这是全文件最关键的函数
-// onChunk 是一个回调函数，后端每吐出一段文字就调用它一次 → 实现打字机效果
+// 普通 JSON 发送问题：后端 /api/chat 返回 { reply, model, usage }
+// 把整段回复一次性交给 onChunk，页面仍走同一个渲染逻辑
 export async function streamChat({ token, message, role, sessionId, onChunk, signal }) {
   const res = await fetch(BASE + '/api/chat', {
     method: 'POST',
@@ -58,36 +58,12 @@ export async function streamChat({ token, message, role, sessionId, onChunk, sig
     body: JSON.stringify({ message, role, session_id: sessionId }),
     signal // 用于「停止生成」按钮
   })
-  if (!res.ok || !res.body) throw new Error('网络开小差，请稍后重试')
-
-  const reader = res.body.getReader()          // 拿到数据流的读取器
-  const decoder = new TextDecoder('utf-8')     // 把字节转成文字
-  let buffer = ''
-
-  while (true) {
-    const { done, value } = await reader.read()
-    if (done) break
-    buffer += decoder.decode(value, { stream: true })
-
-    // SSE 协议：每条消息以换行分隔，形如 "data: {...}\n\n"
-    const lines = buffer.split('\n')
-    buffer = lines.pop() || ''   // 最后一行可能不完整，留到下一轮
-
-    for (const line of lines) {
-      if (!line.startsWith('data:')) continue
-      const data = line.slice(5).trim()
-      if (!data) continue
-      if (data === '[DONE]' || data === 'DONE') return  // 结束标记
-
-      try {
-        const obj = JSON.parse(data)
-        // 兼容三种常见格式：A 自定义的 {chunk}、DeepSeek/OpenAI 的 {choices[0].delta.content}、{content}
-        const text = obj.chunk ?? obj.content ?? obj.choices?.[0]?.delta?.content ?? ''
-        if (text) onChunk(text)
-      } catch {
-        // 不是 JSON 的纯文本帧，直接当文字显示
-        onChunk(data)
-      }
-    }
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}))
+    throw new Error(err.detail || '网络开小差，请稍后重试')
   }
+
+  const data = await res.json()
+  const text = data.reply ?? data.content ?? data.message ?? ''
+  if (text) onChunk(text)
 }
