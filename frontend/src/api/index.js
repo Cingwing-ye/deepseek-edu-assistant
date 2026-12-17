@@ -46,6 +46,20 @@ export async function getMessages(token, sessionId) {
   return res.json()
 }
 
+// ===== 新功能：面向初中生的数学助学 =====
+
+// 获取某年级数学重难点。后端应返回 { points: [{title, detail}, ...] }
+export const getDifficultPoints = (grade) =>
+  post('/api/math/difficult-points', { grade })
+
+// 制定学习计划。后端应返回 { plan: '计划正文（Markdown）' }
+export const generatePlan = (grade, goal) =>
+  post('/api/math/plan/generate', { grade, goal })
+
+// 根据学习情况修改计划。后端应返回 { plan: '修改后的计划正文' }
+export const revisePlan = (grade, plan, situation) =>
+  post('/api/math/plan/revise', { grade, plan, situation })
+
 // 流式发送问题：这是全文件最关键的函数
 // onChunk 是一个回调函数，后端每吐出一段文字就调用它一次 → 实现打字机效果
 export async function streamChat({ token, message, role, sessionId, onChunk, signal }) {

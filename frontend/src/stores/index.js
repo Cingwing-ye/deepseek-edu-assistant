@@ -5,7 +5,10 @@ import { getSessions, getMessages } from '../api'
 export const useUserStore = defineStore('user', {
   state: () => ({
     token: localStorage.getItem('token') || '',
-    username: localStorage.getItem('username') || ''
+    username: localStorage.getItem('username') || '',
+    // 新增：学生年级（初一/初二/初三）和当前选择的数学服务
+    grade: localStorage.getItem('grade') || '',
+    service: localStorage.getItem('service') || ''
   }),
   actions: {
     setLogin(token, username) {
@@ -14,11 +17,22 @@ export const useUserStore = defineStore('user', {
       localStorage.setItem('token', token)
       localStorage.setItem('username', username)
     },
+    // 保存引导页选择的年级和服务
+    setProfile(grade, service) {
+      this.grade = grade
+      this.service = service
+      localStorage.setItem('grade', grade)
+      localStorage.setItem('service', service)
+    },
     logout() {
       this.token = ''
       this.username = ''
+      this.grade = ''
+      this.service = ''
       localStorage.removeItem('token')
       localStorage.removeItem('username')
+      localStorage.removeItem('grade')
+      localStorage.removeItem('service')
     }
   }
 })

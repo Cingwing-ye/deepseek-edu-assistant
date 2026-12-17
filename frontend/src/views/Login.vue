@@ -23,7 +23,7 @@ async function submit() {
     }
     const data = await login(form.value.username, form.value.password)
     user.setLogin(data.token, data.username)
-    router.push('/chat')
+    router.push('/guide')
   } catch (e) {
     ElMessage.error(e.message || '登录失败，请检查账号密码')
   }
@@ -33,8 +33,8 @@ async function submit() {
 <template>
   <div class="login-bg">
     <el-card class="login-box">
-      <h2 class="title">基于 DeepSeek 的智能答疑系统</h2>
-      <p class="subtitle">课后学习 · 多学科辅导 · 随时答疑</p>
+      <h2 class="title">初中生数学智能助学系统</h2>
+      <p class="subtitle">初一初二初三 · 重难点 · 学习计划 · 智能答疑</p>
 
       <el-tabs v-model="mode" class="tabs">
         <el-tab-pane label="登录" name="login" />
@@ -71,7 +71,7 @@ async function submit() {
   background: linear-gradient(135deg, #e0ecff 0%, #f5f7fa 100%);
 }
 .login-box { width: 420px; padding: 24px 28px; }
-.title { text-align: center; margin: 0 0 6px; font-size: 20px; color: #303133; }
+.title { text-align: center; margin: 0 0 6px; font-size: 17px; color: #303133; line-height: 1.4; }
 .subtitle { text-align: center; margin: 0 0 18px; font-size: 13px; color: #909399; }
 .tabs :deep(.el-tabs__nav-wrap) { display: flex; justify-content: center; }
 </style>

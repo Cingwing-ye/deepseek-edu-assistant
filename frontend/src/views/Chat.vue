@@ -100,7 +100,8 @@ onMounted(async () => {
   <el-container class="layout">
     <!-- 左侧：历史会话栏 -->
     <el-aside width="240px" class="aside">
-      <el-button class="new-chat" @click="chat.newSession()">＋ 新对话</el-button>
+      <el-button class="new-chat" @click="router.push('/home')">← 返回工作台</el-button>
+      <el-button class="new-chat" style="margin-bottom: 12px" @click="chat.newSession()">＋ 新对话</el-button>
       <div class="aside-title">历史记录</div>
       <el-menu class="session-menu">
         <el-menu-item
