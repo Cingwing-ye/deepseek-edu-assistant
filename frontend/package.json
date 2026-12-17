@@ -12,6 +12,9 @@
     "@element-plus/icons-vue": "^2.3.2",
     "dompurify": "^3.5.1",
     "element-plus": "^2.14.9",
+    "katex": "^0.19.1",
+    "markdown-it": "^15.1.0",
+    "markdown-it-katex": "^2.0.3",
     "marked": "^18.4.1",
     "pinia": "^4.1.0",
     "vue": "^3.5.46",
@@ -23,5 +26,8 @@
     "@vitejs/devtools-vite": "^0.8.3",
     "@vitejs/plugin-vue": "^6.0.11",
     "vite": "^8.4.0"
+  },
+  "overrides": {
+    "katex": "$katex"
   }
 }

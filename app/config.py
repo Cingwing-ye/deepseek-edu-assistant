@@ -11,7 +11,7 @@ class Settings(BaseSettings):
         extra="ignore",
     )
 
-    app_name: str = "DeepSeek 教育问答助手"
+    app_name: str = "智数课堂"
     debug: bool = False
     secret_key: str = "dev-only-change-me"
 

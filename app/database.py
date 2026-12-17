@@ -57,3 +57,12 @@ def init_db() -> None:
                 connection.execute(
                     text("ALTER TABLE users ADD COLUMN password_hash VARCHAR(255)")
                 )
+
+    inspector = inspect(engine)
+    if "messages" in inspector.get_table_names():
+        columns = {column["name"] for column in inspector.get_columns("messages")}
+        if "session_id" not in columns:
+            with engine.begin() as connection:
+                connection.execute(
+                    text("ALTER TABLE messages ADD COLUMN session_id INTEGER")
+                )

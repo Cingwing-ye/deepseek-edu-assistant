@@ -17,6 +17,7 @@ async function submit() {
   try {
     if (mode.value === 'register') {
       await register(form.value.username, form.value.password)
+      form.value.password = ''
       ElMessage.success('注册成功，请登录')
       mode.value = 'login'
       return
@@ -25,7 +26,20 @@ async function submit() {
     user.setLogin(data.token, form.value.username.trim())
     router.push('/chat')
   } catch (e) {
-    ElMessage.error(e.message || '登录失败，请检查账号密码')
+    if (mode.value === 'register') {
+      if (e.message === '用户名已存在') {
+        form.value.password = ''
+        ElMessage.error('用户名已存在，请直接登录')
+        mode.value = 'login'
+      } else {
+        ElMessage.error(e.message || '注册失败')
+      }
+      return
+    }
+
+    form.value.username = ''
+    form.value.password = ''
+    ElMessage.error('用户名或密码错误，若未注册请先注册')
   }
 }
 </script>
@@ -33,8 +47,8 @@ async function submit() {
 <template>
   <div class="login-bg">
     <el-card class="login-box">
-      <h2 class="title">基于 DeepSeek 的智能答疑系统</h2>
-      <p class="subtitle">课后学习 · 多学科辅导 · 随时答疑</p>
+      <h2 class="title">智数课堂</h2>
+      <p class="subtitle">初中数学 · 智能辅导 · 主动学情建议</p>
 
       <el-tabs v-model="mode" class="tabs">
         <el-tab-pane label="登录" name="login" />

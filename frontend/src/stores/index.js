@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { getSessions, getMessages } from '../api'
+import { getSessions, getMessages, createDiagnosis, getDiagnosis } from '../api'
 
 // 兼容旧数据：之前误把 undefined 写进了 localStorage
 function storedUsername() {
@@ -40,6 +40,8 @@ export const useChatStore = defineStore('chat', {
     sessions: [],                // 历史会话列表
     currentSessionId: null,      // 当前会话 id，null 表示新对话
     messages: [],                // 当前显示的消息 [{role, content}]
+    diagnosis: null,             // 当前学情诊断记录
+    diagnosing: false,           // 是否正在生成学情诊断
     loading: false,              // 是否正在等 AI 回复
     controller: null             // AbortController，用于停止生成
   }),
@@ -50,10 +52,25 @@ export const useChatStore = defineStore('chat', {
     async openSession(token, id) {
       this.currentSessionId = id
       this.messages = await getMessages(token, id)
+      this.diagnosis = await getDiagnosis(token, id)
+    },
+    async startDiagnosis(token, form) {
+      this.diagnosing = true
+      try {
+        const data = await createDiagnosis(token, form)
+        this.diagnosis = data
+        this.currentSessionId = data.id
+        this.messages = [{ role: 'assistant', content: data.content }]
+        await this.loadSessions(token)
+        return data
+      } finally {
+        this.diagnosing = false
+      }
     },
     newSession() {
       this.currentSessionId = null
       this.messages = []
+      this.diagnosis = null
     }
   }
 })

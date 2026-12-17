@@ -6,6 +6,9 @@ class ChatRequest(BaseModel):
     user_id: int | None = Field(
         default=None, description="可选；传入后会将本次问答写入该用户的 messages 记录"
     )
+    session_id: int | None = Field(
+        default=None, description="可选；对应的学情诊断 id，作为后续答疑上下文"
+    )
 
 
 class ChatResponse(BaseModel):
@@ -28,3 +31,39 @@ class LoginResponse(BaseModel):
     token: str = Field(..., description="JWT 格式的访问令牌")
     access_token: str = Field(..., description="与 token 相同，兼容常见的客户端字段名")
     token_type: str = Field(default="bearer", description="令牌类型")
+
+
+class RegisterRequest(BaseModel):
+    username: str = Field(..., min_length=1, max_length=64, description="用户名")
+    password: str = Field(..., min_length=1, max_length=128, description="密码")
+
+
+class RegisterResponse(BaseModel):
+    message: str
+    username: str
+
+
+class DiagnosisRequest(BaseModel):
+    grade: str = Field(..., min_length=1, max_length=32, description="年级，如初一/初二/初三")
+    weak_points: str = Field(default="", max_length=1000, description="数学薄弱知识点，可留空")
+    help_goal: str = Field(default="", max_length=1000, description="希望获得什么帮助，可留空")
+
+
+class DiagnosisResponse(BaseModel):
+    id: int
+    grade: str
+    weak_points: str
+    help_goal: str
+    content: str = Field(..., description="DeepSeek 生成的 Markdown 诊断报告")
+    created_at: str | None = None
+
+
+class SessionItem(BaseModel):
+    id: int
+    title: str
+    created_at: str | None = None
+
+
+class SessionMessage(BaseModel):
+    role: str
+    content: str

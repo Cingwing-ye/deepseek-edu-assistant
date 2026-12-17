@@ -12,12 +12,31 @@ const chat = useChatStore()
 const input = ref('')
 const scrollBox = ref(null)
 
-// 角色列表，value 要和后端 A 约定的标识符一致
+// 辅导角色列表：当前只保留初中数学
 const roles = [
-  { value: 'math_tutor', label: '数学导师' },
-  { value: 'english_tutor', label: '英语外教' },
-  { value: 'psychology_tutor', label: '心理辅导老师' }
+  { value: 'math_tutor', label: '初中数学' }
 ]
+
+// 学情引导表单：年级必填，薄弱点和帮助目标可留空
+const grades = ['初一', '初二', '初三']
+const grade = ref('')
+const weakPoints = ref('')
+const helpGoal = ref('')
+
+async function submitDiagnosis() {
+  if (!grade.value) return ElMessage.warning('请选择年级')
+  try {
+    await chat.startDiagnosis(user.token, {
+      grade: grade.value,
+      weak_points: weakPoints.value.trim(),
+      help_goal: helpGoal.value.trim()
+    })
+    ElMessage.success('学情诊断已生成，可以继续提问')
+    scrollToBottom()
+  } catch (e) {
+    ElMessage.error(e.message || '学情诊断生成失败')
+  }
+}
 
 // 滚动到底部（新消息或文字变长时）
 function scrollToBottom() {
@@ -85,11 +104,17 @@ function logout() {
   router.push('/login')
 }
 
-// 页面加载时：未登录跳登录页，已登录加载历史会话列表
+// 页面加载时：未登录跳登录页；已有诊断则打开最新一条，否则显示引导卡片
 onMounted(async () => {
   if (!user.token) return router.push('/login')
   try {
     await chat.loadSessions(user.token)
+    if (chat.sessions.length) {
+      await chat.openSession(user.token, chat.sessions[0].id)
+      scrollToBottom()
+    } else {
+      chat.newSession()
+    }
   } catch (e) {
     ElMessage.error(e.message)
   }
@@ -100,6 +125,7 @@ onMounted(async () => {
   <el-container class="layout">
     <!-- 左侧：历史会话栏 -->
     <el-aside width="240px" class="aside">
+      <el-button class="new-chat" @click="chat.newSession()">学情诊断</el-button>
       <el-button class="new-chat" @click="chat.newSession()">＋ 新对话</el-button>
       <div class="aside-title">历史记录</div>
       <el-menu class="session-menu">
@@ -120,8 +146,9 @@ onMounted(async () => {
 
     <!-- 右侧：主聊天区 -->
     <el-main class="main">
-      <!-- 顶部：角色切换下拉框 -->
+      <!-- 顶部：站点名称与角色切换 -->
       <div class="header">
+        <strong class="app-title">智数课堂</strong>
         <span>辅导角色：</span>
         <el-select v-model="chat.role" style="width: 170px">
           <el-option
@@ -144,8 +171,37 @@ onMounted(async () => {
           <div v-if="m.role === 'user'" class="bubble bubble-user">{{ m.content }}</div>
           <div v-else class="bubble bubble-ai" v-html="renderMarkdown(m.content || (chat.loading ? '思考中…' : ''))" />
         </div>
-        <div v-if="!chat.messages.length" class="empty-tip">
-          选择一个辅导角色，输入你的问题开始对话吧
+        <div v-if="!chat.messages.length" class="guide-card">
+          <h3>学习引导 · 学情诊断</h3>
+          <p class="guide-desc">
+            先回答下面三个问题，智数课堂会为你生成初中数学核心知识点梳理、薄弱点学习建议、3 道针对性练习题（含答案与解析）以及推荐学习资源类型。
+          </p>
+          <el-form label-position="top" @submit.prevent="submitDiagnosis">
+            <el-form-item label="你现在初几？">
+              <el-select v-model="grade" placeholder="请选择年级" style="width: 100%">
+                <el-option v-for="g in grades" :key="g" :label="g" :value="g" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="数学薄弱知识点（可留空）">
+              <el-input
+                v-model="weakPoints"
+                type="textarea"
+                :rows="2"
+                placeholder="例如：一元二次方程、函数图像"
+              />
+            </el-form-item>
+            <el-form-item label="希望获得什么帮助？（可留空）">
+              <el-input
+                v-model="helpGoal"
+                type="textarea"
+                :rows="2"
+                placeholder="例如：帮我梳理知识点并出题练习"
+              />
+            </el-form-item>
+            <el-button type="primary" native-type="submit" :loading="chat.diagnosing">
+              生成学情诊断
+            </el-button>
+          </el-form>
         </div>
       </div>
 
@@ -200,6 +256,7 @@ onMounted(async () => {
   gap: 10px;
   background: #fff;
 }
+.app-title { font-size: 16px; font-weight: 600; color: #303133; margin-right: 8px; }
 .message-list { flex: 1; overflow: auto; padding: 20px; background: #f5f7fa; text-align: left; }
 .message-row { margin-bottom: 16px; display: flex; }
 .bubble {
@@ -218,6 +275,17 @@ onMounted(async () => {
   margin-top: 30vh;
   font-size: 15px;
 }
+.guide-card {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 22px 24px;
+  background: #fff;
+  border: 1px solid #e4e7ed;
+  border-radius: 12px;
+  text-align: left;
+}
+.guide-card h3 { margin: 0 0 8px; font-size: 18px; color: #303133; }
+.guide-desc { margin: 0 0 16px; font-size: 13px; color: #606266; line-height: 1.6; }
 .input-bar {
   padding: 12px 20px;
   border-top: 1px solid #e4e7ed;
@@ -239,6 +307,7 @@ onMounted(async () => {
   list-style-position: outside;
 }
 .bubble-ai :deep(li) { margin: 2px 0; line-height: 1.6; }
+.bubble-ai :deep(.katex-display) { overflow-x: auto; overflow-y: hidden; padding: 4px 0; }
 .bubble-ai :deep(pre) {
   background: #1d1e1f;
   color: #d4d4d4;
