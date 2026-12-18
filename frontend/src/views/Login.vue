@@ -1,11 +1,12 @@
 <script setup>
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { login, register } from '../api'
 import { useUserStore } from '../stores'
 
 const router = useRouter()
+const route = useRoute()
 const user = useUserStore()
 const mode = ref('login')            // 'login' 或 'register'
 const form = ref({ username: '', password: '' })
@@ -24,7 +25,9 @@ async function submit() {
     }
     const data = await login(form.value.username, form.value.password)
     user.setLogin(data.token, form.value.username.trim())
-    router.push('/chat')
+    const redirect = route.query.redirect
+    const target = typeof redirect === 'string' ? redirect : '/home'
+    router.push(target.startsWith('/') && !target.startsWith('//') ? target : '/home')
   } catch (e) {
     if (mode.value === 'register') {
       if (e.message === '用户名已存在') {

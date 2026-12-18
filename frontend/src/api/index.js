@@ -20,6 +20,42 @@ async function post(path, body) {
   return res.json()
 }
 
+// 通用的 GET 请求（需要登录态）
+async function get(path, token, params = {}) {
+  const query = new URLSearchParams()
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== null && value !== undefined && value !== '') {
+      query.append(key, String(value))
+    }
+  })
+  const suffix = query.toString() ? `?${query.toString()}` : ''
+  const res = await fetch(BASE + path + suffix, {
+    headers: { Authorization: 'Bearer ' + token }
+  })
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}))
+    throw new Error(err.detail || '请求失败')
+  }
+  return res.json()
+}
+
+// 通用的带登录态 POST 请求
+async function authPost(path, token, body = {}) {
+  const res = await fetch(BASE + path, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + token
+    },
+    body: JSON.stringify(body)
+  })
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}))
+    throw new Error(err.detail || '请求失败')
+  }
+  return res.json()
+}
+
 // 注册
 export const register = (username, password) =>
   post('/api/auth/register', { username, password })
@@ -68,7 +104,46 @@ export async function getDiagnosis(token, id) {
   const res = await fetch(BASE + '/api/diagnosis/' + id, {
     headers: { Authorization: 'Bearer ' + token }
   })
+  if (res.status === 404) return null   // 普通答疑会话没有关联诊断
   if (!res.ok) throw new Error('诊断记录加载失败')
+  return res.json()
+}
+
+// 诊断历史列表（学情诊断页用）
+export const getDiagnoses = (token) => get('/api/diagnoses', token)
+
+// 习题练习
+export const getExerciseSets = (token, params = {}) =>
+  get('/api/exercises', token, params)
+export const getExerciseSet = (token, setId) =>
+  get(`/api/exercises/${setId}`, token)
+export const generateExercises = (token, payload) =>
+  authPost('/api/exercises/generate', token, payload)
+export const submitExercise = (token, setId, answers) =>
+  authPost(`/api/exercises/${setId}/submit`, token, { answers })
+export const repracticeMistakes = (token, payload) =>
+  authPost('/api/exercises/repractice', token, payload)
+
+// 错题查询（只来自习题自动判题，支持按练习筛选和分页）
+export const getMistakes = (token, params = {}) =>
+  get('/api/mistakes', token, params)
+
+// 错题统计（学习档案首页用）
+export const getMistakeStats = (token) => get('/api/mistakes/stats', token)
+
+// 最近错题知识点摘要（诊断页 / 错题本页展示 Prompt 注入依据）
+export const getLearningContext = (token) => get('/api/learning-context', token)
+
+// 标记 / 取消标记错题
+export async function setMistake(token, messageId, marked) {
+  const res = await fetch(BASE + `/api/messages/${messageId}/mistake`, {
+    method: marked ? 'POST' : 'DELETE',
+    headers: { Authorization: 'Bearer ' + token }
+  })
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}))
+    throw new Error(err.detail || '错题标记失败')
+  }
   return res.json()
 }
 
@@ -92,4 +167,5 @@ export async function streamChat({ token, message, role, sessionId, onChunk, sig
   const data = await res.json()
   const text = data.reply ?? data.content ?? data.message ?? ''
   if (text) onChunk(text)
+  return data
 }

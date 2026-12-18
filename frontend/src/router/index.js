@@ -1,6 +1,10 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import Login from '../views/Login.vue'
+import Home from '../views/Home.vue'
+import Diagnosis from '../views/Diagnosis.vue'
+import Exercise from '../views/Exercise.vue'
 import Chat from '../views/Chat.vue'
+import Mistakes from '../views/Mistakes.vue'
 
 // 后端签发的 token 形如 base64url(payload).signature，payload 中带 exp
 function isTokenValid() {
@@ -23,9 +27,29 @@ function isTokenValid() {
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/login', component: Login },
-    { path: '/chat', component: Chat, meta: { requiresAuth: true } },
-    { path: '/', redirect: '/chat' }
+    { path: '/login', name: 'login', component: Login },
+    { path: '/home', name: 'home', component: Home, meta: { requiresAuth: true } },
+    {
+      path: '/diagnosis',
+      name: 'diagnosis',
+      component: Diagnosis,
+      meta: { requiresAuth: true }
+    },
+    {
+      path: '/exercises',
+      name: 'exercises',
+      component: Exercise,
+      meta: { requiresAuth: true }
+    },
+    { path: '/chat', name: 'chat', component: Chat, meta: { requiresAuth: true } },
+    {
+      path: '/mistakes',
+      name: 'mistakes',
+      component: Mistakes,
+      meta: { requiresAuth: true }
+    },
+    { path: '/', redirect: '/home' },
+    { path: '/:pathMatch(.*)*', redirect: '/home' }
   ]
 })
 
@@ -35,7 +59,9 @@ router.beforeEach((to, from, next) => {
     return next({ path: '/login', query: { redirect: to.fullPath } })
   }
   if (to.path === '/login' && loggedIn) {
-    return next('/chat')
+    const redirect = to.query.redirect
+    const target = typeof redirect === 'string' ? redirect : '/home'
+    return next(target.startsWith('/') && !target.startsWith('//') ? target : '/home')
   }
   next()
 })

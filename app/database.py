@@ -66,3 +66,61 @@ def init_db() -> None:
                 connection.execute(
                     text("ALTER TABLE messages ADD COLUMN session_id INTEGER")
                 )
+        if "is_mistake" not in columns:
+            with engine.begin() as connection:
+                connection.execute(
+                    text(
+                        "ALTER TABLE messages ADD COLUMN is_mistake BOOLEAN NOT NULL DEFAULT 0"
+                    )
+                )
+
+    # 历史数据兼容：把旧诊断补成会话，把未关联会话的旧消息归入一个普通会话
+    with engine.begin() as connection:
+        for row in connection.execute(
+            text("SELECT id, user_id, grade FROM diagnoses")
+        ).fetchall():
+            existing = connection.execute(
+                text("SELECT id FROM chat_sessions WHERE diagnosis_id = :diagnosis_id"),
+                {"diagnosis_id": row.id},
+            ).fetchone()
+            if existing is None:
+                new_session_id = connection.execute(
+                    text(
+                        "INSERT INTO chat_sessions (user_id, title, diagnosis_id) "
+                        "VALUES (:user_id, :title, :diagnosis_id)"
+                    ),
+                    {
+                        "user_id": row.user_id,
+                        "title": f"{row.grade}数学学情诊断",
+                        "diagnosis_id": row.id,
+                    },
+                ).lastrowid
+                connection.execute(
+                    text(
+                        "UPDATE messages SET session_id = :session_id "
+                        "WHERE user_id = :user_id AND session_id = :old_session_id"
+                    ),
+                    {
+                        "session_id": new_session_id,
+                        "user_id": row.user_id,
+                        "old_session_id": row.id,
+                    },
+                )
+
+        for row in connection.execute(
+            text("SELECT DISTINCT user_id FROM messages WHERE session_id IS NULL")
+        ).fetchall():
+            new_session_id = connection.execute(
+                text(
+                    "INSERT INTO chat_sessions (user_id, title) "
+                    "VALUES (:user_id, :title)"
+                ),
+                {"user_id": row.user_id, "title": "初中数学答疑"},
+            ).lastrowid
+            connection.execute(
+                text(
+                    "UPDATE messages SET session_id = :session_id "
+                    "WHERE user_id = :user_id AND session_id IS NULL"
+                ),
+                {"session_id": new_session_id, "user_id": row.user_id},
+            )

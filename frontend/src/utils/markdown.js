@@ -18,3 +18,16 @@ export function renderMarkdown(text) {
     USE_PROFILES: { html: true, mathMl: true }
   })
 }
+
+// 把诊断报告压成一段纯文本摘要，供学习档案和历史列表展示
+export function toPlainText(text, maxLength = 160) {
+  if (!text) return ''
+  const plain = text
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/\$\$[\s\S]*?\$\$/g, ' 公式 ')
+    .replace(/\$[^$]+\$/g, ' 公式 ')
+    .replace(/[#>*_~`|\-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return plain.length > maxLength ? `${plain.slice(0, maxLength)}…` : plain
+}
