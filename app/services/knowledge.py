@@ -1,6 +1,17 @@
+import json
 import re
 from collections import Counter
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from ..models import KnowledgeMastery
+
+RECENT_DAYS = 14
+ACCURACY_TREND_LIMIT = 10
+MASTERY_STREAK_THRESHOLD = 5
 
 MATH_TOPIC_KEYWORDS = (
     "锐角三角函数",
@@ -80,6 +91,144 @@ def mastered_points(
         for point, count in correct.items()
         if count >= threshold and count > wrong[point]
     ]
+
+
+def parse_point_list(value: str | None) -> list[str]:
+    """把诊断里的薄弱点文本拆成列表。"""
+    if not value:
+        return []
+    parts = re.split(r"[,，、;；\n\r]+", str(value))
+    result: list[str] = []
+    for part in parts:
+        point = part.strip()
+        if point and point not in result:
+            result.append(point)
+    return result
+
+
+def encode_json_list(values: list) -> str:
+    return json.dumps(values, ensure_ascii=False)
+
+
+def decode_json_list(raw: str | None) -> list:
+    if not raw:
+        return []
+    try:
+        data = json.loads(raw)
+    except (TypeError, ValueError, json.JSONDecodeError):
+        return []
+    return data if isinstance(data, list) else []
+
+
+def update_knowledge_mastery(
+    db: Session,
+    user_id: int,
+    knowledge_point: str,
+    is_correct: bool,
+    threshold: int = MASTERY_STREAK_THRESHOLD,
+) -> KnowledgeMastery | None:
+    """在再练提交后按知识点更新掌握状态；原始作答记录不改动。"""
+    point = str(knowledge_point or "").strip()
+    if not point:
+        return None
+    record = db.execute(
+        select(KnowledgeMastery).where(
+            KnowledgeMastery.user_id == user_id,
+            KnowledgeMastery.knowledge_point == point,
+        )
+    ).scalar_one_or_none()
+    if record is None:
+        record = KnowledgeMastery(
+            user_id=user_id,
+            knowledge_point=point,
+            correct_count=0,
+            wrong_count=0,
+            streak_correct=0,
+            mastery_level=50,
+        )
+        db.add(record)
+
+    if is_correct:
+        record.correct_count += 1
+        record.streak_correct += 1
+    else:
+        record.wrong_count += 1
+        record.streak_correct = 0
+
+    raw_level = 50 + 8 * record.correct_count - 12 * record.wrong_count
+    raw_level += 6 * record.streak_correct
+    record.mastery_level = max(0, min(100, round(raw_level)))
+    record.updated_at = datetime.now()
+    return record
+
+
+def is_consolidated(
+    mastery: KnowledgeMastery | None, threshold: int = MASTERY_STREAK_THRESHOLD
+) -> bool:
+    return bool(mastery and mastery.streak_correct >= threshold)
+
+
+def mastery_adjustment(
+    mastery: KnowledgeMastery | None, threshold: int = MASTERY_STREAK_THRESHOLD
+) -> float:
+    """掌握度越低权重越高；连续答对达标后显著降低权重。"""
+    if mastery is None:
+        return 1.0
+    level = mastery.mastery_level or 50
+    adjustment = 1 + (100 - level) / 25
+    if mastery.streak_correct >= threshold:
+        adjustment *= 0.4
+    return round(max(0.2, min(2.5, adjustment)), 2)
+
+
+def apply_mastery_weights(
+    weights: dict[str, float],
+    mastery_map: dict[str, KnowledgeMastery],
+    threshold: int = MASTERY_STREAK_THRESHOLD,
+) -> dict[str, float]:
+    return {
+        point: round(
+            max(0.2, min(8.0, weight * mastery_adjustment(mastery_map.get(point), threshold))),
+            2,
+        )
+        for point, weight in weights.items()
+    }
+
+
+def build_rule_based_advice(
+    distribution: list[dict],
+    recent_accuracy: float | None,
+    weak_points: list[str],
+    threshold: int = MASTERY_STREAK_THRESHOLD,
+) -> str:
+    """报告建议的兜底规则，不依赖模型调用。"""
+    top_points = [item["knowledge_point"] for item in distribution[:2]]
+    if not top_points:
+        if weak_points:
+            return (
+                f"错题已全部巩固，建议围绕诊断薄弱点“{weak_points[0]}”"
+                "做 1 组基础练习，保持现有正确率。"
+            )
+        return "当前错题较少，建议保持每两周复习一次，并继续完成常规练习。"
+
+    points_text = "、".join(top_points)
+    wrong_count = distribution[0].get("count", 0) if distribution else 0
+    practice_count = min(5, max(3, wrong_count))
+
+    if recent_accuracy is None:
+        accuracy_text = "最近暂无完整练习成绩"
+    elif recent_accuracy < 60:
+        accuracy_text = f"最近正确率 {recent_accuracy:.1f}%，先回看基础概念"
+    elif recent_accuracy < 80:
+        accuracy_text = f"最近正确率 {recent_accuracy:.1f}%，建议先完成错题再练"
+    else:
+        accuracy_text = f"最近正确率 {recent_accuracy:.1f}%，基础较稳"
+
+    advice = f"优先巩固{points_text}，再练 {practice_count} 题；{accuracy_text}。"
+    overlap = [point for point in top_points if point in weak_points]
+    if overlap:
+        advice += f" 诊断薄弱点“{overlap[0]}”也需同步复查。"
+    return advice
 
 
 def _basic_answer_text(value: str | None) -> str:

@@ -5,6 +5,7 @@ import Diagnosis from '../views/Diagnosis.vue'
 import Exercise from '../views/Exercise.vue'
 import Chat from '../views/Chat.vue'
 import Mistakes from '../views/Mistakes.vue'
+import Report from '../views/Report.vue'
 
 // 后端签发的 token 形如 base64url(payload).signature，payload 中带 exp
 function isTokenValid() {
@@ -46,6 +47,12 @@ const router = createRouter({
       path: '/mistakes',
       name: 'mistakes',
       component: Mistakes,
+      meta: { requiresAuth: true }
+    },
+    {
+      path: '/report',
+      name: 'report',
+      component: Report,
       meta: { requiresAuth: true }
     },
     { path: '/', redirect: '/home' },

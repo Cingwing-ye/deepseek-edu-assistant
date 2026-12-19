@@ -13,6 +13,7 @@ import {
   getMistakes,
   getMistakeStats,
   getLearningContext,
+  getLearningReport,
   setMistake
 } from '../api'
 
@@ -64,6 +65,8 @@ export const useChatStore = defineStore('chat', {
     mistakes: [],                // 错题列表（仅来自习题）
     mistakeStats: null,          // 错题统计
     learningContext: null,       // 最近错题知识点摘要，用于 Prompt 注入提示
+    report: null,                // 学习报告汇总
+    reportLoading: false,        // 学习报告加载标记
     mistakesLoading: false,      // 错题加载标记
     diagnosing: false,           // 是否正在生成学情诊断
     loading: false,              // 是否正在等 AI 回复
@@ -81,6 +84,15 @@ export const useChatStore = defineStore('chat', {
     },
     async loadLearningContext(token) {
       this.learningContext = await getLearningContext(token)
+    },
+    async loadReport(token) {
+      this.reportLoading = true
+      try {
+        this.report = await getLearningReport(token)
+        return this.report
+      } finally {
+        this.reportLoading = false
+      }
     },
     async loadMistakes(token, params = {}) {
       this.mistakesLoading = true

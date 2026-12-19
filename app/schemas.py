@@ -93,6 +93,9 @@ class MistakeRecord(BaseModel):
     analysis: str
     knowledge_point: str
     created_at: str | None = None
+    repractice_status: str = "pending"
+    repractice_set_ids: list[int] = Field(default_factory=list)
+    consolidated: bool = False
 
 
 class MistakeSetStat(BaseModel):
@@ -119,6 +122,37 @@ class LearningContextResponse(BaseModel):
     knowledge_points: list[str]
     question_points: list[str]
     summary: str
+
+
+class PracticeAccuracyItem(BaseModel):
+    practice_id: int
+    created_at: str | None = None
+    correct_count: int
+    total: int
+    accuracy: float
+
+
+class KnowledgeDistributionItem(BaseModel):
+    knowledge_point: str
+    count: int
+
+
+class LatestDiagnosisSummary(BaseModel):
+    grade: str
+    weak_points: list[str] = Field(default_factory=list)
+    weak_points_raw: str | None = None
+    created_at: str | None = None
+    summary: str
+
+
+class LearningReportResponse(BaseModel):
+    accuracy_trend: list[PracticeAccuracyItem] = Field(default_factory=list)
+    knowledge_distribution: list[KnowledgeDistributionItem] = Field(default_factory=list)
+    latest_diagnosis: LatestDiagnosisSummary | None = None
+    recent_practice_count: int = 0
+    recent_mistake_count: int = 0
+    next_step_advice: str
+    advice_source: str = "rule"
 
 
 class ExerciseGenerateRequest(BaseModel):
@@ -157,6 +191,8 @@ class ExerciseSetItem(BaseModel):
     created_at: str | None = None
     question_count: int
     answered_count: int
+    target_knowledge_points: list[str] = Field(default_factory=list)
+    target_mistake_ids: list[int] = Field(default_factory=list)
 
 
 class ExerciseSetDetail(BaseModel):
@@ -170,6 +206,8 @@ class ExerciseSetDetail(BaseModel):
     correct_count: int = 0
     submitted: bool = False
     questions: list[ExerciseQuestionItem]
+    target_knowledge_points: list[str] = Field(default_factory=list)
+    target_mistake_ids: list[int] = Field(default_factory=list)
 
 
 class SubmitAnswersRequest(BaseModel):

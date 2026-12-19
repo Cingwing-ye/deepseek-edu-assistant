@@ -13,7 +13,8 @@ const navItems = [
   { path: '/exercises', label: '习题练习' },
   { path: '/chat', label: '答疑聊天' },
   { path: '/mistakes', label: '错题本' },
-  { path: '/diagnosis', label: '学情诊断' }
+  { path: '/diagnosis', label: '学情诊断' },
+  { path: '/report', label: '学习报告' }
 ]
 
 const showShell = computed(() => Boolean(user.token) && route.name !== 'login')

@@ -7,7 +7,10 @@ const md = new MarkdownIt({
   html: false,      // 不信任 AI 返回的原始 HTML
   linkify: true,
   breaks: true
-}).use(markdownItKatex)
+}).use(markdownItKatex, {
+  strict: 'ignore',
+  throwOnError: false
+})
 
 // 把 AI 返回的 Markdown 文本转成安全的 HTML（支持数学公式）
 export function renderMarkdown(text) {

@@ -1,6 +1,16 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, func, text
+from sqlalchemy import (
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from .database import Base
@@ -42,6 +52,9 @@ class User(Base):
         back_populates="user", cascade="all, delete-orphan"
     )
     chat_knowledge_points: Mapped[list["ChatKnowledgePoint"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan"
+    )
+    knowledge_masteries: Mapped[list["KnowledgeMastery"]] = relationship(
         back_populates="user", cascade="all, delete-orphan"
     )
 
@@ -111,6 +124,10 @@ class ExerciseSet(Base):
     grade: Mapped[str] = mapped_column(String(32), nullable=False)
     source: Mapped[str] = mapped_column(String(32), nullable=False, default="practice")
     diagnosis_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    target_mistake_ids: Mapped[str | None] = mapped_column(Text, nullable=True, default="")
+    target_knowledge_points: Mapped[str | None] = mapped_column(
+        Text, nullable=True, default=""
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime, nullable=False, server_default=text("CURRENT_TIMESTAMP")
     )
@@ -198,3 +215,28 @@ class ChatKnowledgePoint(Base):
     )
 
     user: Mapped["User"] = relationship(back_populates="chat_knowledge_points")
+
+
+class KnowledgeMastery(Base):
+    __tablename__ = "knowledge_mastery"
+    __table_args__ = (
+        UniqueConstraint("user_id", "knowledge_point", name="uq_mastery_user_point"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    knowledge_point: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    correct_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    wrong_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    streak_correct: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    mastery_level: Mapped[int] = mapped_column(Integer, nullable=False, default=50)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False,
+        server_default=text("CURRENT_TIMESTAMP"),
+        onupdate=func.now(),
+    )
+
+    user: Mapped["User"] = relationship(back_populates="knowledge_masteries")

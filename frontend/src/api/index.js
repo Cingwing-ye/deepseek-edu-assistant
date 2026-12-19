@@ -139,6 +139,9 @@ export const getMistakeStats = (token) => get('/api/mistakes/stats', token)
 // 最近错题知识点摘要（诊断页 / 错题本页展示 Prompt 注入依据）
 export const getLearningContext = (token) => get('/api/learning-context', token)
 
+// 学习报告汇总
+export const getLearningReport = (token) => get('/api/report', token)
+
 // 标记 / 取消标记错题
 export async function setMistake(token, messageId, marked) {
   const res = await fetch(BASE + `/api/messages/${messageId}/mistake`, {

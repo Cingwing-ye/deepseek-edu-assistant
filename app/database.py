@@ -59,6 +59,22 @@ def init_db() -> None:
                 )
 
     inspector = inspect(engine)
+    if "exercise_sets" in inspector.get_table_names():
+        columns = {column["name"] for column in inspector.get_columns("exercise_sets")}
+        if "target_mistake_ids" not in columns:
+            with engine.begin() as connection:
+                connection.execute(
+                    text("ALTER TABLE exercise_sets ADD COLUMN target_mistake_ids TEXT")
+                )
+        if "target_knowledge_points" not in columns:
+            with engine.begin() as connection:
+                connection.execute(
+                    text(
+                        "ALTER TABLE exercise_sets ADD COLUMN target_knowledge_points TEXT"
+                    )
+                )
+
+    inspector = inspect(engine)
     if "messages" in inspector.get_table_names():
         columns = {column["name"] for column in inspector.get_columns("messages")}
         if "session_id" not in columns:

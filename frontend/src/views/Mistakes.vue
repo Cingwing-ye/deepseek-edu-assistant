@@ -137,6 +137,22 @@ async function practiceMistakes() {
               <el-tag size="small" effect="plain" class="point-tag">
                 {{ item.knowledge_point }}
               </el-tag>
+              <el-tag
+                size="small"
+                effect="plain"
+                class="status-tag"
+                :type="item.repractice_status === 'repracticed' ? 'success' : 'warning'"
+              >
+                {{ item.repractice_status === 'repracticed' ? '已再练' : '待再练' }}
+              </el-tag>
+              <el-tag
+                v-if="item.consolidated"
+                size="small"
+                class="status-tag"
+                type="success"
+              >
+                已巩固
+              </el-tag>
               <span class="card-date">{{ item.created_at || '' }}</span>
             </div>
             <el-button text size="small" @click="openOriginalExercise(item)">
@@ -245,6 +261,10 @@ async function practiceMistakes() {
 
 .point-tag {
   margin-left: 10px;
+}
+
+.status-tag {
+  margin-left: 8px;
 }
 
 .card-date {
