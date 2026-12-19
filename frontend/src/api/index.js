@@ -1,6 +1,20 @@
 // 后端 FastAPI 的地址。等 A 的服务跑起来后，按实际端口改这里。
 const BASE = 'http://localhost:8000'
 
+// 统一的鉴权失败处理：token 可能未过期但签名无效，必须清理并重新登录
+async function ensureOk(res, fallbackMessage) {
+  if (res.ok) return
+  if (res.status === 401) {
+    localStorage.removeItem('token')
+    localStorage.removeItem('username')
+    const redirect = window.location.pathname + window.location.search
+    window.location.replace(`/login?redirect=${encodeURIComponent(redirect)}`)
+    throw new Error('登录状态已失效，请重新登录')
+  }
+  const err = await res.json().catch(() => ({}))
+  throw new Error(err.detail || fallbackMessage)
+}
+
 // 通用的 POST 请求（登录、注册用）
 async function post(path, body) {
   let res
@@ -32,10 +46,7 @@ async function get(path, token, params = {}) {
   const res = await fetch(BASE + path + suffix, {
     headers: { Authorization: 'Bearer ' + token }
   })
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}))
-    throw new Error(err.detail || '请求失败')
-  }
+  await ensureOk(res, '请求失败')
   return res.json()
 }
 
@@ -49,10 +60,7 @@ async function authPost(path, token, body = {}) {
     },
     body: JSON.stringify(body)
   })
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}))
-    throw new Error(err.detail || '请求失败')
-  }
+  await ensureOk(res, '请求失败')
   return res.json()
 }
 
@@ -69,7 +77,7 @@ export async function getSessions(token) {
   const res = await fetch(BASE + '/api/sessions', {
     headers: { Authorization: 'Bearer ' + token }
   })
-  if (!res.ok) throw new Error('会话列表加载失败')
+  await ensureOk(res, '会话列表加载失败')
   return res.json()
 }
 
@@ -78,7 +86,7 @@ export async function getMessages(token, sessionId) {
   const res = await fetch(BASE + `/api/sessions/${sessionId}/messages`, {
     headers: { Authorization: 'Bearer ' + token }
   })
-  if (!res.ok) throw new Error('历史消息加载失败')
+  await ensureOk(res, '历史消息加载失败')
   return res.json()
 }
 
@@ -92,10 +100,7 @@ export async function createDiagnosis(token, payload) {
     },
     body: JSON.stringify(payload)
   })
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}))
-    throw new Error(err.detail || '学情诊断生成失败')
-  }
+  await ensureOk(res, '学情诊断生成失败')
   return res.json()
 }
 
@@ -105,7 +110,7 @@ export async function getDiagnosis(token, id) {
     headers: { Authorization: 'Bearer ' + token }
   })
   if (res.status === 404) return null   // 普通答疑会话没有关联诊断
-  if (!res.ok) throw new Error('诊断记录加载失败')
+  await ensureOk(res, '诊断记录加载失败')
   return res.json()
 }
 
@@ -140,10 +145,7 @@ export async function setMistake(token, messageId, marked) {
     method: marked ? 'POST' : 'DELETE',
     headers: { Authorization: 'Bearer ' + token }
   })
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}))
-    throw new Error(err.detail || '错题标记失败')
-  }
+  await ensureOk(res, '错题标记失败')
   return res.json()
 }
 
@@ -159,10 +161,7 @@ export async function streamChat({ token, message, role, sessionId, onChunk, sig
     body: JSON.stringify({ message, role, session_id: sessionId }),
     signal // 用于「停止生成」按钮
   })
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}))
-    throw new Error(err.detail || '网络开小差，请稍后重试')
-  }
+  await ensureOk(res, '网络开小差，请稍后重试')
 
   const data = await res.json()
   const text = data.reply ?? data.content ?? data.message ?? ''

@@ -206,12 +206,24 @@ def _get_exercise_set(db: Session, set_id: int, user: User) -> ExerciseSet:
     return record
 
 
-def _exercise_set_detail(record: ExerciseSet) -> ExerciseSetDetail:
-    questions = (
-        record.questions
-        if record.questions
-        else sorted(record.questions, key=lambda item: item.order_index)
-    )
+def _exercise_set_detail(
+    record: ExerciseSet, db: Session | None = None
+) -> ExerciseSetDetail:
+    questions = sorted(record.questions, key=lambda item: item.order_index)
+    latest_attempts: dict[int, ExerciseAttempt] = {}
+    if db is not None:
+        attempts = (
+            db.execute(
+                select(ExerciseAttempt)
+                .where(ExerciseAttempt.set_id == record.id)
+                .order_by(ExerciseAttempt.created_at.desc(), ExerciseAttempt.id.desc())
+            )
+            .scalars()
+            .all()
+        )
+        for attempt in attempts:
+            latest_attempts.setdefault(attempt.question_id, attempt)
+
     return ExerciseSetDetail(
         id=record.id,
         title=record.title,
@@ -219,6 +231,11 @@ def _exercise_set_detail(record: ExerciseSet) -> ExerciseSetDetail:
         source=record.source,
         diagnosis_id=record.diagnosis_id,
         created_at=record.created_at.isoformat() if record.created_at else None,
+        total=len(questions),
+        correct_count=sum(
+            1 for attempt in latest_attempts.values() if attempt.is_correct
+        ),
+        submitted=bool(latest_attempts),
         questions=[
             ExerciseQuestionItem(
                 id=item.id,
@@ -227,8 +244,18 @@ def _exercise_set_detail(record: ExerciseSet) -> ExerciseSetDetail:
                 options=json.loads(item.options_json) if item.options_json else None,
                 answer_type=item.answer_type,
                 knowledge_point=item.knowledge_point,
+                user_answer=latest.user_answer if latest else None,
+                correct_answer=latest.correct_answer if latest else None,
+                analysis=item.analysis if latest else None,
+                is_correct=bool(latest.is_correct) if latest else None,
+                has_attempt=latest is not None,
+                attempt_id=latest.id if latest else None,
+                attempted_at=latest.created_at.isoformat()
+                if latest and latest.created_at
+                else None,
             )
-            for item in sorted(questions, key=lambda item: item.order_index)
+            for item in questions
+            for latest in [latest_attempts.get(item.id)]
         ],
     )
 
@@ -470,7 +497,9 @@ def get_exercise_set(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> ExerciseSetDetail:
-    return _exercise_set_detail(_get_exercise_set(db, set_id, current_user))
+    return _exercise_set_detail(
+        _get_exercise_set(db, set_id, current_user), db
+    )
 
 
 @router.post("/exercises/{set_id}/submit", response_model=ExerciseSubmitResponse)

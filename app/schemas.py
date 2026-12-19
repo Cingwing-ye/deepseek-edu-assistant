@@ -139,6 +139,13 @@ class ExerciseQuestionItem(BaseModel):
     options: list[str] | None = None
     answer_type: str
     knowledge_point: str
+    user_answer: str | None = None
+    correct_answer: str | None = None
+    analysis: str | None = None
+    is_correct: bool | None = None
+    has_attempt: bool = False
+    attempt_id: int | None = None
+    attempted_at: str | None = None
 
 
 class ExerciseSetItem(BaseModel):
@@ -159,6 +166,9 @@ class ExerciseSetDetail(BaseModel):
     source: str
     diagnosis_id: int | None = None
     created_at: str | None = None
+    total: int = 0
+    correct_count: int = 0
+    submitted: bool = False
     questions: list[ExerciseQuestionItem]
 
 

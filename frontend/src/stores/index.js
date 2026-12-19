@@ -108,8 +108,28 @@ export const useChatStore = defineStore('chat', {
       }
     },
     async openExercise(token, id) {
-      this.currentExercise = await getExerciseSet(token, id)
-      this.submitResult = null
+      const detail = await getExerciseSet(token, id)
+      const results = (detail.questions || [])
+        .filter((question) => question.has_attempt)
+        .map((question) => ({
+          question_id: question.id,
+          question: question.question,
+          user_answer: question.user_answer || '',
+          correct_answer: question.correct_answer || '',
+          is_correct: Boolean(question.is_correct),
+          analysis: question.analysis || '',
+          knowledge_point: question.knowledge_point
+        }))
+      this.currentExercise = detail
+      this.submitResult = detail.submitted
+        ? {
+            set_id: detail.id,
+            correct_count:
+              detail.correct_count ?? results.filter((item) => item.is_correct).length,
+            total: detail.total ?? results.length,
+            results
+          }
+        : null
       return this.currentExercise
     },
     async createExercises(token, payload) {

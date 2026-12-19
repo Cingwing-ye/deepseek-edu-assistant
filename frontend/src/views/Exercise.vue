@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useUserStore, useChatStore } from '../stores'
@@ -10,6 +10,8 @@ const router = useRouter()
 const user = useUserStore()
 const chat = useChatStore()
 
+const LAST_EXERCISE_KEY = 'last_exercise_set_id'
+const DRAFT_PREFIX = 'exercise_draft_'
 const grades = ['初一', '初二', '初三']
 const grade = ref('初二')
 const count = ref(5)
@@ -43,32 +45,108 @@ onMounted(async () => {
     if (chat.diagnoses[0]?.grade) grade.value = chat.diagnoses[0].grade
     focusPoints.value = [...(chat.learningContext?.knowledge_points || [])]
     const requested = Number(route.query.set_id)
-    const target = chat.exercises.find((item) => item.id === requested)
+    const stored = Number(localStorage.getItem(LAST_EXERCISE_KEY))
+    const findSet = (id) => chat.exercises.find((item) => item.id === id)
+
+    const target =
+      findSet(requested) ||
+      findSet(stored) ||
+      chat.exercises[0]
     if (target) {
       await selectSet(target.id)
-    } else if (chat.exercises.length) {
-      await selectSet(chat.exercises[0].id)
     }
   } catch (e) {
     ElMessage.error(e.message || '习题加载失败')
   }
 })
 
+function normalizeFullwidth(value) {
+  return String(value ?? '').replace(
+    /[Ａ-Ｚａ-ｚ]/g,
+    (char) => String.fromCharCode(char.charCodeAt(0) - 0xfee0)
+  )
+}
+
 function optionLetter(option) {
-  const text = String(option || '').trim()
+  const text = normalizeFullwidth(option).trim()
   const match = text.match(/^[（(]?\s*([A-Da-d])\s*(?:[）.、:：\-]|\s|$)/)
   return match ? match[1].toUpperCase() : text
+}
+
+function normalizeComparable(value) {
+  return normalizeFullwidth(value).replace(/\s+/g, '').toLowerCase()
+}
+
+// 历史作答可能存的是选项全文（如 "A. m < 1"），单选框需要的是字母（如 "A"）
+function normalizeChoiceAnswer(question, raw) {
+  const value = normalizeFullwidth(raw).trim()
+  if (!value || question.answer_type !== 'choice' || !question.options?.length) {
+    return value
+  }
+  const options = question.options.map((option) => String(option))
+  const letters = options.map(optionLetter)
+
+  let index = letters.findIndex((letter) => letter.toUpperCase() === value.toUpperCase())
+  if (index < 0) index = options.findIndex((option) => option.trim() === value)
+  if (index < 0) {
+    const target = normalizeComparable(value)
+    index = options.findIndex((option) => normalizeComparable(option) === target)
+  }
+  return index >= 0 ? letters[index] : value
 }
 
 function resetAnswers() {
   Object.keys(answers).forEach((key) => delete answers[key])
 }
 
+function draftKey(id) {
+  return `${DRAFT_PREFIX}${id}`
+}
+
+function saveDraft() {
+  const id = currentExercise.value?.id
+  if (!id) return
+  localStorage.setItem(draftKey(id), JSON.stringify({ ...answers }))
+}
+
+function restoreDraft(id) {
+  try {
+    const raw = localStorage.getItem(draftKey(id))
+    if (!raw) return
+    const draft = JSON.parse(raw)
+    if (draft && typeof draft === 'object') {
+      Object.entries(draft).forEach(([key, value]) => {
+        answers[key] = value
+      })
+    }
+  } catch {
+    localStorage.removeItem(draftKey(id))
+  }
+}
+
+function clearDraft(id) {
+  localStorage.removeItem(draftKey(id))
+}
+
 async function selectSet(id) {
-  await chat.openExercise(user.token, id)
+  const detail = await chat.openExercise(user.token, id)
   resetAnswers()
+
+  for (const question of detail?.questions || []) {
+    if (question.has_attempt) {
+      answers[question.id] = normalizeChoiceAnswer(question, question.user_answer || '')
+    }
+  }
+  if (!detail?.submitted) restoreDraft(id)
+  for (const question of detail?.questions || []) {
+    answers[question.id] = normalizeChoiceAnswer(question, answers[question.id] || '')
+  }
+
+  localStorage.setItem(LAST_EXERCISE_KEY, String(id))
   router.replace({ path: '/exercises', query: { set_id: id } })
 }
+
+watch(answers, saveDraft, { deep: true })
 
 async function generate() {
   try {
@@ -94,6 +172,7 @@ async function submit() {
       { ...answers }
     )
     if (!result) throw new Error('判题结果格式异常')
+    clearDraft(currentExercise.value.id)
     ElMessage.success(
       `批阅完成：答对 ${result.correct_count ?? 0}/${result.total ?? 0}，错题已自动进入错题本`
     )
